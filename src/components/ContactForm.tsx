@@ -1,22 +1,24 @@
 "use client";
 
 import { CONTACT_EMAIL } from "@/lib/contact";
+import { submitContactForm } from "@/lib/submitContact";
 import {
   type ContactFieldErrors,
   validateContactFields,
 } from "@/lib/validateContact";
-import { FormEvent, useCallback, useState } from "react";
+import { FormEvent, useCallback, useRef, useState } from "react";
 
 type StatusKind = "info" | "loading" | "success" | "error";
 
-const INITIAL_STATUS =
-  "This opens your email app with the message ready to send.";
+const INITIAL_STATUS = "We reply by email to the address you enter.";
+const SEND_ERROR = `We could not send your message. Please try again, or email ${CONTACT_EMAIL} directly.`;
 
 export default function ContactForm() {
   const [fieldErrors, setFieldErrors] = useState<ContactFieldErrors>({});
   const [statusKind, setStatusKind] = useState<StatusKind>("info");
   const [statusText, setStatusText] = useState(INITIAL_STATUS);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const clearFieldError = useCallback((field: keyof ContactFieldErrors) => {
     setFieldErrors((prev) => {
@@ -29,14 +31,14 @@ export default function ContactForm() {
 
   async function onSubmit(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current) return;
 
-    const f = ev.currentTarget;
+    const form = ev.currentTarget;
     const raw = {
-      name: (f.elements.namedItem("name") as HTMLInputElement).value,
-      email: (f.elements.namedItem("email") as HTMLInputElement).value,
-      subject: (f.elements.namedItem("subject") as HTMLInputElement).value,
-      message: (f.elements.namedItem("message") as HTMLTextAreaElement).value,
+      name: (form.elements.namedItem("name") as HTMLInputElement).value,
+      email: (form.elements.namedItem("email") as HTMLInputElement).value,
+      subject: (form.elements.namedItem("subject") as HTMLInputElement).value,
+      message: (form.elements.namedItem("message") as HTMLTextAreaElement).value,
     };
 
     const { errors, values } = validateContactFields(raw);
@@ -49,30 +51,34 @@ export default function ContactForm() {
     }
 
     setFieldErrors({});
+    submittingRef.current = true;
     setSubmitting(true);
     setStatusKind("loading");
-    setStatusText("Preparing your message…");
-
-    const subject = values.subject || "Website enquiry";
-    const body = `${values.message}\n\n${values.name} (${values.email})`;
-    const mailto = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-
-    await new Promise((resolve) => window.setTimeout(resolve, 320));
+    setStatusText("Sending your message…");
 
     try {
-      window.location.href = mailto;
-      setStatusKind("success");
+      const result = await submitContactForm(values);
+
+      if (result.ok) {
+        form.reset();
+        setStatusKind("success");
+        setStatusText(
+          "Your message has been sent. We will reply to the email address you provided.",
+        );
+        return;
+      }
+
+      setStatusKind("error");
       setStatusText(
-        "Your email app should open with your message ready to send. If nothing opens, email us directly at " +
-          CONTACT_EMAIL +
-          "."
+        result.reason === "not-configured"
+          ? `The contact form is unavailable right now. Please email ${CONTACT_EMAIL} directly.`
+          : SEND_ERROR,
       );
     } catch {
       setStatusKind("error");
-      setStatusText(
-        `We could not open your email app. Please email ${CONTACT_EMAIL} directly.`
-      );
+      setStatusText(SEND_ERROR);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
