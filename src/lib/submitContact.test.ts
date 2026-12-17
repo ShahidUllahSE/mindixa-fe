@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { submitContactForm } from "./submitContact.ts";
+import { submitContactForm } from "./submitContact";
 
 const ENDPOINT = "https://api.web3forms.com/submit";
 const ACCESS_KEY = "test-web3forms-access-key";
