@@ -33,6 +33,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 # environment variables
-.env
-.env.*
 !.env.example
+config.bat
